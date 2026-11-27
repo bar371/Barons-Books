@@ -117,6 +117,10 @@ def snapshot(prof, ov, pk, kind="books"):
         for b in allb:
             if b["id"] == i:
                 b["genres"] = gs
+    for i, t in (ov.get("notes") or {}).items():  # the person's own comments on built-in books
+        for b in books:
+            if b["id"] == i:
+                b["note"] = t or None
     for i, r in (ov.get("ratings") or {}).items():
         for b in books:
             if b["id"] == i:
@@ -135,7 +139,7 @@ def snapshot(prof, ov, pk, kind="books"):
             if p.get("cover") and (not b.get("cover") or is_photo(b["cover"])):
                 b["cover"] = p["cover"]
     more = {"games": ("players", "playtime", "weight", "plays", "note", "expansion", "owned"),  # a note is the owner's own comment
-            "videogames": ("platforms", "seriesNo", "note")}.get(kind, ("cover",))  # books: the cover, so the push can tell which are missing
+            "videogames": ("platforms", "seriesNo", "note")}.get(kind, ("cover", "note"))  # books: the cover, so the push can tell which are missing
     row = lambda b, *extra: {k: b.get(k) for k in ("id", "title", "author", "genres", "series", *more, *extra) if b.get(k) not in (None, [], "")}
     reading = [b for b in queue if b.get("shelf") == "reading"]
     to_read = [b for b in queue if b.get("shelf") != "reading"]

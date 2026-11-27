@@ -96,6 +96,7 @@
     }
     const all = [...d.books, ...d.recs, ...(d.queue || [])];
     for (const [id, gs] of Object.entries(ov.assign)) { const it = all.find((x) => x.id === id); if (it) it.genres = gs.filter((g) => ids.has(g)); }
+    for (const [id, t] of Object.entries(ov.notes || {})) { const it = d.books.find((x) => x.id === id); if (it) it.note = t || null; } // your comments on built-in books
     for (const [id, r] of Object.entries(ov.ratings || {})) { const it = d.books.find((x) => x.id === id); if (it) it.rating = r || null; }
     if (K.artFor) for (const it of [...d.books, ...d.recs, ...d.queue]) { const a = K.artFor(it); it.cover = a || (K.isPhoto(it.cover) ? null : it.cover); } // games: official box art, never a stand-in photo (a name tile until the cover arrives)
     score(d);
@@ -164,7 +165,8 @@
   }
 
   // ---------- panel: re-tag a book ----------
-  function panelExtra(n) {
+  function panelExtra(n) { return noteHTML(n) + panelEdit(n); }
+  function panelEdit(n) {
     if (!editing) return n.mine && n.pending ? `<p class="ed-note">${E.pending}</p>` : n.picked ? `<p class="ed-note">✦ A fresh pick from Claude</p>` : "";
     const cur = n.genreIds || [];
     return `<div class="ed-box" data-ed-book="${esc(n.id)}"><h4>Edit ${E.genre === "genre" ? "genres" : "categories"}</h4>
@@ -183,12 +185,14 @@
     const [readLabel] = E.shelves.find(([v]) => v === "read").slice(1), other = E.shelves.filter(([v]) => v !== "read" && !(n.kind === "queue" && v === n.shelf));
     return `<div class="mv-box" data-mv="${esc(n.id)}"><b>${DONE}</b>
       <div class="ab-stars mv-stars">${starRow(0)}<small>tap the left half of a star for ½</small></div>
+      <div class="mv-save" hidden><textarea class="mv-note" rows="2" maxlength="600" placeholder="Your comment (optional)"></textarea>
+        <button class="ab-save mv-go">Save as ${esc(readLabel.toLowerCase())}</button></div>
       <div class="mv-row">${other.map(([v, label]) => `<button class="mv-shelf" data-mv-shelf="${v}">${n.kind === "rec" ? "＋ " : "→ "}${esc(label)}</button>`).join("")}</div>
-      <p class="ed-note">Rating it moves it to ${esc(readLabel)} on your map.</p></div>`;
+      <p class="ed-note">Saving moves it to ${esc(readLabel)} on your map.</p></div>`;
   }
-  function moveTo(n, shelf, rating) {
+  function moveTo(n, shelf, rating, note) {
     const today = new Date().toISOString().slice(0, 10), mine = n.mine && ov.books.find((b) => b.id === n.id);
-    if (mine) Object.assign(mine, { shelf, rating: shelf === "read" ? rating : null, dateRead: shelf === "read" ? today : null });
+    if (mine) { Object.assign(mine, { shelf, rating: shelf === "read" ? rating : null, dateRead: shelf === "read" ? today : null }); if (note) mine.note = note; }
     else {
       const keep = ["title", "author", "year", "cover", "series", "seriesNo", "platforms", "players", "playtime", "weight", "bggId", "wikidata", "olKey", "pages", "blurb"];
       const it = Object.fromEntries(keep.filter((f) => n[f] != null && n[f] !== "").map((f) => [f, n[f]]));
@@ -196,24 +200,37 @@
       ov.books = ov.books.filter((b) => b.id !== id);
       ov.books.push({ ...it, id, replaces: n.kind === "queue" ? n.id : undefined, shelf, rating: shelf === "read" ? rating : null, genres: n.genreIds || n.genres || [],
         ...(K.id === "games" && shelf === "read" && n.kind === "rec" ? { owned: false } : {}), // a board game you played isn't necessarily one you own
-        dateRead: shelf === "read" ? today : null, added: new Date().toISOString(), pending: true });
+        dateRead: shelf === "read" ? today : null, added: new Date().toISOString(), pending: true, ...(note ? { note } : {}) });
       n = { id };
     }
     commit(n.id);
     toast(shelf === "read" ? `${DONE.replace("?", "")} · ${rating}★ saved` : "Moved");
   }
-  document.addEventListener("pointermove", (e) => { // preview the stars, halves included
-    const b = e.target.closest("[data-mv-star]"); if (!b) return;
-    const r = b.closest(".mv-stars"), v = +b.dataset.mvStar - (e.offsetX < b.offsetWidth / 2 ? 0.5 : 0);
-    r.querySelectorAll("[data-mv-star]").forEach((x) => { const i = +x.dataset.mvStar; x.className = i <= v ? "on" : i - 0.5 === v ? "half" : ""; });
-  });
-  document.addEventListener("pointerout", (e) => { const r = e.target.closest?.(".mv-stars"); if (r && !r.contains(e.relatedTarget)) r.querySelectorAll("[data-mv-star]").forEach((x) => (x.className = "")); });
+  const paint = (r, v) => r.querySelectorAll("[data-mv-star]").forEach((x) => { const i = +x.dataset.mvStar; x.className = i <= v ? "on" : i - 0.5 === v ? "half" : ""; });
+  const starVal = (b, e) => +b.dataset.mvStar - (e.offsetX < b.offsetWidth / 2 ? 0.5 : 0);
+  document.addEventListener("pointermove", (e) => { const b = e.target.closest("[data-mv-star]"); if (b) paint(b.closest(".mv-stars"), starVal(b, e)); }); // preview, halves included
+  document.addEventListener("pointerout", (e) => { const r = e.target.closest?.(".mv-stars"); if (r && !r.contains(e.relatedTarget)) paint(r, +(r.closest("[data-mv]").dataset.r || 0)); });
   document.addEventListener("click", (e) => {
     const box = e.target.closest("[data-mv]"); if (!box) return;
     const n = window.Library.node(box.dataset.mv); if (!n) return;
     const st = e.target.closest("[data-mv-star]"), sh = e.target.closest("[data-mv-shelf]");
-    if (st) moveTo(n, "read", +st.dataset.mvStar - (e.offsetX < st.offsetWidth / 2 ? 0.5 : 0));
+    if (st) { box.dataset.r = starVal(st, e); paint(box.querySelector(".mv-stars"), +box.dataset.r); const sv = box.querySelector(".mv-save"); sv.hidden = false; sv.querySelector(".mv-go").textContent = `Save · ${box.dataset.r}★`; box.querySelector(".mv-note").focus(); }
+    else if (e.target.closest(".mv-go")) moveTo(n, "read", +box.dataset.r, box.querySelector(".mv-note").value.trim() || null);
     else if (sh) moveTo(n, sh.dataset.mvShelf, null);
+  });
+  // your comment on a book you've read: add or change it any time (no ✎ mode needed)
+  function noteHTML(n) {
+    if (!canEdit() || n.kind !== "book") return "";
+    return `<div class="nt-box" data-nt="${esc(n.id)}"><button class="mv-shelf nt-open">${n.note ? "✎ Edit my comment" : "💬 Add a comment"}</button>
+      <div class="nt-form" hidden><textarea class="mv-note" rows="3" maxlength="600" placeholder="What did you think?">${esc(n.note || "")}</textarea><button class="ab-save nt-go">Save comment</button></div></div>`;
+  }
+  document.addEventListener("click", (e) => {
+    const box = e.target.closest("[data-nt]"); if (!box) return;
+    if (e.target.closest(".nt-open")) { const f = box.querySelector(".nt-form"); f.hidden = !f.hidden; if (!f.hidden) f.querySelector("textarea").focus(); return; }
+    if (!e.target.closest(".nt-go")) return;
+    const id = box.dataset.nt, v = box.querySelector("textarea").value.trim() || null, mine = ov.books.find((b) => b.id === id);
+    if (mine) mine.note = v; else { ov.notes = ov.notes || {}; if (v) ov.notes[id] = v; else ov.notes[id] = ""; }
+    commit(id); toast(v ? "Comment saved" : "Comment removed");
   });
   // in ✎ mode the stars under a read book's title become clickable
   function rateHTML(n) {

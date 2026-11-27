@@ -281,3 +281,5 @@ kbd{font:500 11px var(--ui);padding:1px 6px;border:1px solid var(--line);border-
 .help-gr{margin:12px 0 4px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;text-align:left} .help-gr summary{cursor:pointer;font-weight:600}
 .help-gr ol{margin:8px 0 4px;padding-left:20px;font-size:14px;line-height:1.5} .help-gr li{margin:3px 0} html[data-kind] .help-gr{display:none}
 .ab-wait{display:block;font-size:12px}
+.mv-save{margin:6px 0 2px} .mv-note{width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:7px 9px;border-radius:9px;border:1px solid var(--line);background:rgba(0,0,0,.18);color:inherit;resize:vertical}
+.mv-go,.nt-go{margin-top:6px} .nt-box{margin:10px 0} .nt-form{margin-top:6px}

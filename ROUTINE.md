@@ -19,7 +19,7 @@ If it fails with "secret key is not reaching Supabase", stop and report that. Do
 
 Read `data/cloud/<slug>.json`. It holds:
 
-- `read`: books they've read, with `rating` (1 to 5, or missing) and `genres`.
+- `read`: books they've read, with `rating` (1 to 5, halves allowed, or missing), `genres`, and sometimes a `note`: their own comment. Read it: it says what they liked and disliked.
 - `reading` and `toRead`.
 - `taxonomy`: the allowed genres, as `{main genre: [sub-genres]}`. Books and recs use **sub-genre** names.
 - `needGenres`: ids of books with no genres yet.
