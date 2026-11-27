@@ -118,7 +118,7 @@ def snapshot(prof, ov, pk, kind="books"):
             if b["id"] == i:
                 b["genres"] = gs
     for i, t in (ov.get("notes") or {}).items():  # the person's own comments on built-in books
-        for b in books:
+        for b in allb:
             if b["id"] == i:
                 b["note"] = t or None
     for i, r in (ov.get("ratings") or {}).items():

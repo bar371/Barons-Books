@@ -96,7 +96,7 @@
     }
     const all = [...d.books, ...d.recs, ...(d.queue || [])];
     for (const [id, gs] of Object.entries(ov.assign)) { const it = all.find((x) => x.id === id); if (it) it.genres = gs.filter((g) => ids.has(g)); }
-    for (const [id, t] of Object.entries(ov.notes || {})) { const it = d.books.find((x) => x.id === id); if (it) it.note = t || null; } // your comments on built-in books
+    for (const [id, t] of Object.entries(ov.notes || {})) { const it = all.find((x) => x.id === id); if (it) it.note = t || null; } // your comments on built-in books
     for (const [id, r] of Object.entries(ov.ratings || {})) { const it = d.books.find((x) => x.id === id); if (it) it.rating = r || null; }
     if (K.artFor) for (const it of [...d.books, ...d.recs, ...d.queue]) { const a = K.artFor(it); it.cover = a || (K.isPhoto(it.cover) ? null : it.cover); } // games: official box art, never a stand-in photo (a name tile until the cover arrives)
     score(d);
@@ -165,7 +165,7 @@
   }
 
   // ---------- panel: re-tag a book ----------
-  function panelExtra(n) { return noteHTML(n) + panelEdit(n); }
+  function panelExtra(n) { return panelEdit(n); }
   function panelEdit(n) {
     if (!editing) return n.mine && n.pending ? `<p class="ed-note">${E.pending}</p>` : n.picked ? `<p class="ed-note">✦ A fresh pick from Claude</p>` : "";
     const cur = n.genreIds || [];
@@ -191,6 +191,8 @@
       <p class="ed-note">Saving moves it to ${esc(readLabel)} on your map.</p></div>`;
   }
   function moveTo(n, shelf, rating, note) {
+    note = note || n.note;
+    if (ov.notes) delete ov.notes[n.id];
     const today = new Date().toISOString().slice(0, 10), mine = n.mine && ov.books.find((b) => b.id === n.id);
     if (mine) { Object.assign(mine, { shelf, rating: shelf === "read" ? rating : null, dateRead: shelf === "read" ? today : null }); if (note) mine.note = note; }
     else {
@@ -220,7 +222,7 @@
   });
   // your comment on a book you've read: add or change it any time (no ✎ mode needed)
   function noteHTML(n) {
-    if (!canEdit() || n.kind !== "book") return "";
+    if (!canEdit() || !["book", "queue", "rec"].includes(n.kind)) return "";
     return `<div class="nt-box" data-nt="${esc(n.id)}"><button class="mv-shelf nt-open">${n.note ? "✎ Edit my comment" : "💬 Add a comment"}</button>
       <div class="nt-form" hidden><textarea class="mv-note" rows="3" maxlength="600" placeholder="What did you think?">${esc(n.note || "")}</textarea><button class="ab-save nt-go">Save comment</button></div></div>`;
   }
@@ -229,8 +231,8 @@
     if (e.target.closest(".nt-open")) { const f = box.querySelector(".nt-form"); f.hidden = !f.hidden; if (!f.hidden) f.querySelector("textarea").focus(); return; }
     if (!e.target.closest(".nt-go")) return;
     const id = box.dataset.nt, v = box.querySelector("textarea").value.trim() || null, mine = ov.books.find((b) => b.id === id);
-    if (mine) mine.note = v; else { ov.notes = ov.notes || {}; if (v) ov.notes[id] = v; else ov.notes[id] = ""; }
-    commit(id); toast(v ? "Comment saved" : "Comment removed");
+    if (mine) { mine.note = v; if (ov.notes) delete ov.notes[id]; } else { ov.notes = ov.notes || {}; if (v) ov.notes[id] = v; else ov.notes[id] = ""; }
+    commit(id); if (!ctx.isMine) toast(v ? "Comment saved on this device" : "Comment removed");
   });
   // in ✎ mode the stars under a read book's title become clickable
   function rateHTML(n) {
@@ -476,5 +478,5 @@
     if (rq) rq.onclick = async () => { try { await C.requestRefresh(); rq.textContent = "Requested: Claude picks it up on the next run"; } catch (x) { rq.textContent = /duplicate|unique|409/i.test(x.message) ? "Already requested" : /row-level|policy|403/i.test(x.message) ? "Picks from Claude are invite-only for now: ask Baron" : "Couldn't request: " + x.message; } rq.disabled = true; };
   }
 
-  window.LibraryEdits = { loadData, apply(d) { pristine = structuredClone(d); apply(d); mountDock(); mountAccount(); findArt(d); }, panelExtra, rateHTML, legendExtra, get editing() { return editing; }, get canAdd() { return canEdit(); }, openAdd };
+  window.LibraryEdits = { loadData, apply(d) { pristine = structuredClone(d); apply(d); mountDock(); mountAccount(); findArt(d); }, panelExtra, rateHTML, noteHTML, legendExtra, get editing() { return editing; }, get canAdd() { return canEdit(); }, openAdd };
 })();

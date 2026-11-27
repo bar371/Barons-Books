@@ -900,6 +900,7 @@ function detailHTML(n) {
   <h2>${esc(n.title)}</h2><p class="by">${esc(n.author)}</p>`;
   const rate = window.LibraryEdits?.rateHTML?.(n);
   if (rate) h += rate; else if (!isRec && n.rating) h += stars5(n.rating);
+  h += window.LibraryEdits?.noteHTML?.(n) || "";
   const facts = K.facts(n, isRec, esc).filter(Boolean);
   if (facts.length) h += `<div class="facts">${facts.map((f) => `<span>${f}</span>`).join("")}</div>`;
   if (n.blurb) h += `<p class="blurb">${esc(n.blurb)}</p>`;
@@ -1014,7 +1015,14 @@ function rebuild() {
 // swap pictures in without rebuilding the map (games' box art arrives after the first draw)
 function setCovers(m) {
   for (const [id, url] of Object.entries(m)) { const n = byId.get(id); if (!n) continue; n.cover = url || (K.isPhoto?.(n.cover) ? null : n.cover); imgs.delete(id); }
-  if (selected) renderPanel();
+  if (selected && Object.hasOwn(m, selected.id)) {
+    const wrap = $("#panel .cover-wrap");
+    if (wrap) {
+      const template = document.createElement("template");
+      template.innerHTML = detailHTML(selected);
+      wrap.replaceWith(template.content.querySelector(".cover-wrap"));
+    }
+  }
 }
 window.Library = { settle: (n = 300) => { sim.tick(n); sim.alpha(0.05); }, setLayout, get mode() { return mode; }, get data() { return data; }, rebuild, setCovers, select: (id) => select(byId.get(id) || null), node: (id) => byId.get(id), refreshPanel: () => renderPanel(), refreshLegend: () => renderLegend() };
 
