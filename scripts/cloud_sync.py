@@ -135,7 +135,7 @@ def snapshot(prof, ov, pk, kind="books"):
             if p.get("cover") and (not b.get("cover") or is_photo(b["cover"])):
                 b["cover"] = p["cover"]
     more = {"games": ("players", "playtime", "weight", "plays", "note", "expansion", "owned"),  # a note is the owner's own comment
-            "videogames": ("platforms", "seriesNo", "note")}.get(kind, ())
+            "videogames": ("platforms", "seriesNo", "note")}.get(kind, ("cover",))  # books: the cover, so the push can tell which are missing
     row = lambda b, *extra: {k: b.get(k) for k in ("id", "title", "author", "genres", "series", *more, *extra) if b.get(k) not in (None, [], "")}
     reading = [b for b in queue if b.get("shelf") == "reading"]
     to_read = [b for b in queue if b.get("shelf") != "reading"]
@@ -368,6 +368,16 @@ def push(slug, kind="books"):
                 if ok.get(b["cover"]): e["cover"] = b["cover"]
                 else: notes.append(f"game {i}: cover doesn't load or isn't allowed, left out: {b['cover'][:100]}")
         if e: books[i] = {**books.get(i, {}), **e}
+    if kind == "books":  # imported books often lack a cover (no ISBN, or none on Open Library): find one by title + author
+        lib = snap["read"] + snap["reading"] + snap["toRead"]
+        isbn_urls = [b["cover"] for b in lib if "/b/isbn/" in (b.get("cover") or "")]
+        live = check_imgs(isbn_urls) if isbn_urls else {}
+        for b in lib:
+            if (books.get(b["id"]) or {}).get("cover") or (books.get(b["id"]) or {}).get("coverSearched"): continue
+            if b.get("cover") and ("/b/isbn/" not in b["cover"] or live.get(b["cover"])): continue
+            if time.monotonic() - t0 > 100: notes.append("book covers: out of time, the rest are looked up on the next run"); break
+            c = ol_cover(b["title"], b.get("author") or "")
+            books[b["id"]] = {**books.get(b["id"], {}), **({"cover": c} if c else {"coverSearched": 1})}
     owned = {key(b["title"]) for b in snap["read"] + snap["reading"] + snap["toRead"]}
     fixed = {key(t.split(" — ")[0]) for t in snap["fixedRecs"]}
     recs, seen = [], set()
