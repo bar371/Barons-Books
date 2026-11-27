@@ -1,6 +1,6 @@
 """Write the per-library pages and icons, so each library can be its own home-screen shortcut.
 
-  python scripts/make_pages.py            pages + manifests (run after editing site/index.html)
+  python scripts/make_pages.py            pages + manifests (run after editing site/index.html or any script/style.css)
   python scripts/make_pages.py --icons    also redraw the icons (needs Chrome and Pillow)
 
 site/index.html is the books page and the only one edited by hand. This script copies it to
@@ -67,7 +67,20 @@ def icons():
         print("icons:", kind)
 
 
+def stamp():
+    """Ask for style.css and the scripts by a content hash (style.css?v=1a2b3c), so a deploy shows on the next reload
+    instead of after the browser's cached copy expires. Rewrites index.html in place."""
+    import hashlib, re
+    page = SITE / "index.html"
+    src = page.read_text("utf8")
+    for f in ("style.css", "kind.js", "cloud.js", "edit.js", "app.js"):
+        v = hashlib.sha1((SITE / f).read_bytes()).hexdigest()[:8]
+        src = re.sub(r'"' + re.escape(f) + r'(\?v=[0-9a-f]+)?"', f'"{f}?v={v}"', src)
+    page.write_text(src, "utf8", newline="\n")
+
+
 def pages():
+    stamp()
     src = (SITE / "index.html").read_text("utf8")
     b = KINDS["books"]
     for need in ('<html lang="en" data-theme="dark">', f'<title>{b["title"]}</title>', f'content="{b["desc"]}"', 'content="#070a14"',
