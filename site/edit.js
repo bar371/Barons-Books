@@ -222,11 +222,18 @@
   });
   // your comment on a book you've read: add or change it any time (no ✎ mode needed)
   function noteHTML(n) {
-    if (!canEdit() || !["book", "queue", "rec"].includes(n.kind)) return "";
+    if (!["book", "queue", "rec"].includes(n.kind)) return "";
+    if (!canEdit()) {
+      if (K.id !== "books") return "";
+      return window.Cloud?.user
+        ? '<p class="ed-note">Viewing another reader’s library. Ratings and comments are editable by its owner.</p>'
+        : '<button class="mv-shelf" data-note-login>Sign in to rate and comment in your library</button>';
+    }
     return `<div class="nt-box" data-nt="${esc(n.id)}"><button class="mv-shelf nt-open">${n.note ? "✎ Edit my comment" : "💬 Add a comment"}</button>
       <div class="nt-form" hidden><textarea class="mv-note" rows="3" maxlength="600" placeholder="What did you think?">${esc(n.note || "")}</textarea><button class="ab-save nt-go">Save comment</button></div></div>`;
   }
   document.addEventListener("click", (e) => {
+    if (e.target.closest("[data-note-login]")) return openAccount();
     const box = e.target.closest("[data-nt]"); if (!box) return;
     if (e.target.closest(".nt-open")) { const f = box.querySelector(".nt-form"); f.hidden = !f.hidden; if (!f.hidden) f.querySelector("textarea").focus(); return; }
     if (!e.target.closest(".nt-go")) return;
@@ -237,8 +244,8 @@
   // in ✎ mode the stars under a read book's title become clickable
   function rateHTML(n) {
     if (n.kind === "rec" || n.kind === "queue") return moveHTML(n);
-    if (!editing || n.kind !== "book") return "";
-    return `<div class="ab-stars ed-stars" data-ed-rated="${esc(n.id)}" title="Click to change your rating">${[1, 2, 3, 4, 5].map((r) => `<button data-ed-rate="${r}" class="${r <= (n.rating || 0) ? "on" : ""}" aria-label="${r} stars">★</button>`).join("")}${n.rating ? `<button class="ed-unrate" data-ed-rate="0">clear</button>` : `<small>rate it</small>`}</div>`;
+    if (!canEdit() || n.kind !== "book" || (K.id !== "books" && !editing)) return "";
+    return `<div class="ab-stars ed-stars" data-ed-rated="${esc(n.id)}" title="Choose your rating. Tap the left half of a star for a half star.">${[1, 2, 3, 4, 5].map((r) => `<button data-ed-rate="${r}" class="${r <= (n.rating || 0) ? "on" : r - 0.5 === n.rating ? "half" : ""}" aria-label="${r} stars">★</button>`).join("")}${n.rating ? `<button class="ed-unrate" data-ed-rate="0">clear</button>` : `<small>rate it</small>`}</div>`;
   }
   function legendExtra() { return editing ? `<button class="ed-add-legend" data-ed-open>${E.addOne}</button>` : ""; }
   function setGenres(id, gs) { ov.assign[id] = [...new Set(gs)]; const b = ov.books.find((x) => x.id === id); if (b) b.genres = ov.assign[id]; commit(id); }
@@ -251,7 +258,7 @@
   });
   document.addEventListener("click", (e) => {
     const rt = e.target.closest("[data-ed-rate]"), rated = e.target.closest("[data-ed-rated]");
-    if (rt && rated) { const id = rated.dataset.edRated; ov.ratings = ov.ratings || {}; ov.ratings[id] = +rt.dataset.edRate; return commit(id); }
+    if (rt && rated) { const id = rated.dataset.edRated; ov.ratings = ov.ratings || {}; const stars = +rt.dataset.edRate; ov.ratings[id] = stars && e.detail && e.clientX < rt.getBoundingClientRect().left + rt.offsetWidth / 2 ? stars - 0.5 : stars; return commit(id); }
     const box = e.target.closest("[data-ed-book]");
     if (box) {
       const n = window.Library.node(box.dataset.edBook);
