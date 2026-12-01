@@ -180,12 +180,37 @@
   function starRow(r) {
     return [1, 2, 3, 4, 5].map((i) => `<button data-mv-star="${i}" class="${i <= r ? "on" : i - 0.5 === r ? "half" : ""}" aria-label="${i} stars">★</button>`).join("");
   }
+  const sharedPickKey = "bl-shared-book";
+  function openSharedPick(d) {
+    if (K.id !== "books" || !ctx.isMine) return;
+    const raw = sessionStorage.getItem(sharedPickKey);
+    if (!raw) return;
+    sessionStorage.removeItem(sharedPickKey);
+    const { user, book } = JSON.parse(raw);
+    if (user !== ctx.profile.id) return;
+    const clean = title => title.toLowerCase().split(" (")[0].trim();
+    const existing = [...d.books, ...d.queue, ...d.recs].find(b =>
+      clean(b.title) === clean(book.title) && (!b.author || !book.author || b.author === book.author));
+    let selected = existing;
+    if (!selected) {
+      // Preview this title on the reader's own map until they choose a shelf.
+      selected = { ...book, id: "shared-" + crypto.randomUUID(), sharedPreview: true, because: [], parts: {}, score: 0 };
+      d.recs.push(selected);
+      score(d);
+    }
+    const url = new URL(location.href);
+    url.searchParams.set("book", selected.id);
+    history.replaceState(null, "", url);
+  }
   function moveHTML(n) {
+    if (K.id === "books" && !ctx.isMine && ctx.ok && window.Cloud?.user && n.kind === "rec") {
+      return '<button class="ab-save" data-shared-read="' + esc(n.id) + '">Read it? Open in my library</button>';
+    }
     if (!canEdit() || (n.kind !== "rec" && n.kind !== "queue")) return "";
     const [readLabel] = E.shelves.find(([v]) => v === "read").slice(1), other = E.shelves.filter(([v]) => v !== "read" && !(n.kind === "queue" && v === n.shelf));
-    return `<div class="mv-box" data-mv="${esc(n.id)}"><b>${DONE}</b>
+    return `<div class="mv-box" data-mv="${esc(n.id)}"><button class="mv-shelf" data-mv-open>${DONE}</button>
       <div class="ab-stars mv-stars">${starRow(0)}<small>tap the left half of a star for ½</small></div>
-      <div class="mv-save" hidden><textarea class="mv-note" rows="2" maxlength="600" placeholder="Your comment (optional)"></textarea>
+      <div class="mv-save"${n.sharedPreview ? "" : " hidden"}><textarea class="mv-note" rows="2" maxlength="600" placeholder="Your comment (optional)"></textarea>
         <button class="ab-save mv-go">Save as ${esc(readLabel.toLowerCase())}</button></div>
       <div class="mv-row">${other.map(([v, label]) => `<button class="mv-shelf" data-mv-shelf="${v}">${n.kind === "rec" ? "＋ " : "→ "}${esc(label)}</button>`).join("")}</div>
       <p class="ed-note">Saving moves it to ${esc(readLabel)} on your map.</p></div>`;
@@ -206,27 +231,41 @@
       n = { id };
     }
     commit(n.id);
-    toast(shelf === "read" ? `${DONE.replace("?", "")} · ${rating}★ saved` : "Moved");
+    toast(shelf === "read" ? `${DONE.replace("?", "")} · ${rating ? rating + "★ " : ""}saved` : "Moved");
   }
   const paint = (r, v) => r.querySelectorAll("[data-mv-star]").forEach((x) => { const i = +x.dataset.mvStar; x.className = i <= v ? "on" : i - 0.5 === v ? "half" : ""; });
   const starVal = (b, e) => +b.dataset.mvStar - (e.offsetX < b.offsetWidth / 2 ? 0.5 : 0);
   document.addEventListener("pointermove", (e) => { const b = e.target.closest("[data-mv-star]"); if (b) paint(b.closest(".mv-stars"), starVal(b, e)); }); // preview, halves included
   document.addEventListener("pointerout", (e) => { const r = e.target.closest?.(".mv-stars"); if (r && !r.contains(e.relatedTarget)) paint(r, +(r.closest("[data-mv]").dataset.r || 0)); });
   document.addEventListener("click", (e) => {
+    const shared = e.target.closest("[data-shared-read]");
+    if (shared) {
+      const n = window.Library.node(shared.dataset.sharedRead);
+      if (!n || !window.Cloud.user) return;
+      const { title, author, year, cover, series, pages, genres } = n;
+      sessionStorage.setItem(sharedPickKey, JSON.stringify({ user: window.Cloud.user.id, book: { title, author, year, cover, series, pages, genres } }));
+      go(null);
+      return;
+    }
     const box = e.target.closest("[data-mv]"); if (!box) return;
+    if (e.target.closest("[data-mv-open]")) {
+      box.querySelector(".mv-save").hidden = false;
+      box.querySelector(".mv-note").focus();
+      return;
+    }
     const n = window.Library.node(box.dataset.mv); if (!n) return;
     const st = e.target.closest("[data-mv-star]"), sh = e.target.closest("[data-mv-shelf]");
     if (st) { box.dataset.r = starVal(st, e); paint(box.querySelector(".mv-stars"), +box.dataset.r); const sv = box.querySelector(".mv-save"); sv.hidden = false; sv.querySelector(".mv-go").textContent = `Save · ${box.dataset.r}★`; box.querySelector(".mv-note").focus(); }
-    else if (e.target.closest(".mv-go")) moveTo(n, "read", +box.dataset.r, box.querySelector(".mv-note").value.trim() || null);
+    else if (e.target.closest(".mv-go")) moveTo(n, "read", Number(box.dataset.r) || null, box.querySelector(".mv-note").value.trim() || null);
     else if (sh) moveTo(n, sh.dataset.mvShelf, null);
   });
   // your comment on a book you've read: add or change it any time (no ✎ mode needed)
   function noteHTML(n) {
-    if (!["book", "queue", "rec"].includes(n.kind)) return "";
+    if (n.sharedPreview || !["book", "queue", "rec"].includes(n.kind)) return "";
     if (!canEdit()) {
       if (K.id !== "books") return "";
       return window.Cloud?.user
-        ? '<p class="ed-note">Viewing another reader’s library. Ratings and comments are editable by its owner.</p>'
+        ? '<p class="ed-note">Viewing another reader’s library. Your ratings and comments belong in your own library.</p>'
         : '<button class="mv-shelf" data-note-login>Sign in to rate and comment in your library</button>';
     }
     return `<div class="nt-box" data-nt="${esc(n.id)}"><button class="mv-shelf nt-open">${n.note ? "✎ Edit my comment" : "💬 Add a comment"}</button>
@@ -485,5 +524,5 @@
     if (rq) rq.onclick = async () => { try { await C.requestRefresh(); rq.textContent = "Requested: Claude picks it up on the next run"; } catch (x) { rq.textContent = /duplicate|unique|409/i.test(x.message) ? "Already requested" : /row-level|policy|403/i.test(x.message) ? "Picks from Claude are invite-only for now: ask Baron" : "Couldn't request: " + x.message; } rq.disabled = true; };
   }
 
-  window.LibraryEdits = { loadData, apply(d) { pristine = structuredClone(d); apply(d); mountDock(); mountAccount(); findArt(d); }, panelExtra, rateHTML, noteHTML, legendExtra, get editing() { return editing; }, get canAdd() { return canEdit(); }, openAdd };
+  window.LibraryEdits = { loadData, apply(d) { pristine = structuredClone(d); apply(d); openSharedPick(d); mountDock(); mountAccount(); findArt(d); }, panelExtra, rateHTML, noteHTML, legendExtra, get editing() { return editing; }, get canAdd() { return canEdit(); }, openAdd };
 })();

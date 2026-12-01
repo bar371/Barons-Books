@@ -906,7 +906,7 @@ function detailHTML(n) {
   if (n.blurb) h += `<p class="blurb">${esc(n.blurb)}</p>`;
   if (n.note) h += `<p class="blurb mynote">“${esc(n.note)}”</p>`; // your own comment (e.g. from a BoardGameGeek import)
   if (isRec && n.reason) h += `<div class="why" style="--c:${n.color}">${esc(n.reason)}</div>`;
-  if (isRec) h += matchHTML(n);
+  if (isRec && !n.sharedPreview) h += matchHTML(n);
   else if (n.kind === "queue" && n.rank) h += readNextHTML(n);
   if (gen.length) h += `<h4>${K.Genres}</h4><div class="chips">${gen.map((g) => `<button class="chip" style="--c:${g.color}" data-genre="${esc(g.gid)}">${esc(g.name)}</button>`).join("")}</div>`;
   if (isRec) { const bs = (n.because || []).map((id) => byId.get(id)).filter(Boolean); if (bs.length) h += `<h4>${K.because}</h4><div class="minis">${bs.map((b) => miniBtn(b)).join("")}</div>`; }
