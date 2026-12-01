@@ -19,11 +19,14 @@
   if (new URLSearchParams(location.search).has("edit")) ls.set(EDIT, "1");
   const canEdit = () => ctx.isMine || (!ctx.ok && ls.get(EDIT) != null); // offline fallback: ?edit keeps local editing
   let editing = false, approved = false; // approved: Baron has granted full access (imports, picks from Claude)
+  let pendingSaves = 0;
   const Store = {
     async save(o) {
       if (ctx.isMine) {
+        pendingSaves++;
         try { await window.Cloud.saveEdits(o); toast("Saved"); }
         catch (e) { ls.set(KEY + ":" + ctx.slug, JSON.stringify(o)); toast("Couldn't save to the cloud (" + e.message + "), kept on this device"); }
+        finally { pendingSaves--; }
       } else ls.set(KEY, JSON.stringify(o));
     },
   };
@@ -524,5 +527,5 @@
     if (rq) rq.onclick = async () => { try { await C.requestRefresh(); rq.textContent = "Requested: Claude picks it up on the next run"; } catch (x) { rq.textContent = /duplicate|unique|409/i.test(x.message) ? "Already requested" : /row-level|policy|403/i.test(x.message) ? "Picks from Claude are invite-only for now: ask Baron" : "Couldn't request: " + x.message; } rq.disabled = true; };
   }
 
-  window.LibraryEdits = { loadData, apply(d) { pristine = structuredClone(d); apply(d); openSharedPick(d); mountDock(); mountAccount(); findArt(d); }, panelExtra, rateHTML, noteHTML, legendExtra, get editing() { return editing; }, get canAdd() { return canEdit(); }, openAdd };
+  window.LibraryEdits = { get saving() { return pendingSaves > 0; }, loadData, apply(d) { pristine = structuredClone(d); apply(d); openSharedPick(d); mountDock(); mountAccount(); findArt(d); }, panelExtra, rateHTML, noteHTML, legendExtra, get editing() { return editing; }, get canAdd() { return canEdit(); }, openAdd };
 })();

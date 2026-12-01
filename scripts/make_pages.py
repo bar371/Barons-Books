@@ -9,7 +9,7 @@ library on <html data-kind="...">, which site/kind.js reads. A browser picks a s
 page as it is served, before any script runs: that is why these are real pages and not just ?kind= links
 (those still work).
 """
-import json, subprocess, sys, tempfile
+import os, json, subprocess, sys, tempfile
 from pathlib import Path
 
 SITE = Path(__file__).resolve().parent.parent / "site"
@@ -73,7 +73,7 @@ def stamp():
     import hashlib, re
     page = SITE / "index.html"
     src = page.read_text("utf8")
-    for f in ("style.css", "kind.js", "cloud.js", "edit.js", "app.js"):
+    for f in ("style.css", "kind.js", "cloud.js", "edit.js", "app.js", "update.js"):
         v = hashlib.sha1((SITE / f).read_bytes()).hexdigest()[:8]
         src = re.sub(r'"' + re.escape(f) + r'(\?v=[0-9a-f]+)?"', f'"{f}?v={v}"', src)
     page.write_text(src, "utf8", newline="\n")
@@ -108,3 +108,11 @@ if __name__ == "__main__":
     if "--icons" in sys.argv:
         icons()
     pages()
+    if os.environ.get("GITHUB_RUN_ID"):
+        release = f"{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
+        for kind in KINDS.values():
+            page = SITE / kind["page"]
+            html = page.read_text("utf8")
+            assert html.count('data-release="local"') == 1
+            page.write_text(html.replace('data-release="local"', f'data-release="{release}"'), "utf8")
+        (SITE / "release.json").write_text(json.dumps({"release": release}), "utf8")

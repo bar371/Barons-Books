@@ -1024,7 +1024,7 @@ function setCovers(m) {
     }
   }
 }
-window.Library = { settle: (n = 300) => { sim.tick(n); sim.alpha(0.05); }, setLayout, get mode() { return mode; }, get data() { return data; }, rebuild, setCovers, select: (id) => select(byId.get(id) || null), node: (id) => byId.get(id), refreshPanel: () => renderPanel(), refreshLegend: () => renderLegend() };
+window.Library = { get selectedId() { return selected?.id; }, settle: (n = 300) => { sim.tick(n); sim.alpha(0.05); }, setLayout, get mode() { return mode; }, get data() { return data; }, rebuild, setCovers, select: (id) => select(byId.get(id) || null), node: (id) => byId.get(id), refreshPanel: () => renderPanel(), refreshLegend: () => renderLegend() };
 
 /* ---------- dock + keyboard ---------- */
 function setQueue(v) { showQueue = v; $("#t-queue").checked = v; if (!v && selected?.kind === "queue") select(null); applyLayout(0.7); }
